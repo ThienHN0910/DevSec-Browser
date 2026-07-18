@@ -1,4 +1,5 @@
 use crate::infrastructure::{crypto, network, persistence::AppState, validation::is_safe_token};
+use tauri::Manager;
 
 #[tauri::command]
 pub fn verify_session(session_token: String) -> bool { session_token.len() >= 16 }

@@ -13,15 +13,17 @@ pub fn run() {
         .plugin(tauri_plugin_opener::init())
         .setup(|app| {
             // Create a child webview "browser" inside the main window.
-            let window = app.get_window("main").expect("main window not found");
+            let window = app.get_webview_window("main").expect("main window not found");
             
             // Build the webview but don't auto_resize so we can control it manually
-            let mut builder = tauri::webview::WebviewBuilder::new(
+            let builder = tauri::webview::WebviewBuilder::new(
                 "browser",
                 tauri::WebviewUrl::External("about:blank".parse().unwrap()),
             );
             
-            let webview = window.add_child(
+            let webview_ref: &tauri::webview::Webview<_> = window.as_ref();
+            let raw_window = webview_ref.window();
+            let webview = raw_window.add_child(
                 builder,
                 tauri::LogicalPosition::new(0.0, 0.0),
                 tauri::LogicalSize::new(1.0, 1.0),
