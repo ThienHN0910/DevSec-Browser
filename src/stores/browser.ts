@@ -64,18 +64,10 @@ export const useBrowserStore = defineStore("browser", {
       this.pendingUrl = targetUrl;
       try { this.activeTab.title = new URL(targetUrl).hostname; } catch {}
       
-      // Show loading state
-      this.activeTab.htmlContent = `<html><body style="background:#0f172a;display:flex;align-items:center;justify-content:center;height:100vh;margin:0;font-family:sans-serif">
-        <div style="color:#64748b;text-align:center"><div style="font-size:32px;margin-bottom:8px">⏳</div><p>Loading ${targetUrl}...</p></div>
-      </body></html>`;
-
       try {
-        const html = await invoke<string>("proxy_html", { url: targetUrl });
-        this.activeTab.htmlContent = html;
+        await invoke("browser_navigate", { url: targetUrl });
       } catch (err) {
-        this.activeTab.htmlContent = `<html><body style="background:#0f172a;padding:40px;font-family:sans-serif;color:#cbd5e1">
-          <h1 style="color:#f87171">⚠️ Failed to load</h1><p>${targetUrl}</p><code style="color:#94a3b8">${err}</code>
-        </body></html>`;
+        console.error("Failed to navigate native webview:", err);
       }
 
       this.runSecurityChecks(targetUrl).catch(() => undefined);

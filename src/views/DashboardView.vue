@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { onMounted, onUnmounted, ref } from "vue";
+import { onMounted, onUnmounted, ref, watch } from "vue";
+import { invoke } from "@tauri-apps/api/core";
 import AddressBar from "../components/AddressBar.vue";
 import HttpHistorySidebar from "../components/HttpHistorySidebar.vue";
 import RepeaterSidebar from "../components/RepeaterSidebar.vue";
@@ -19,8 +20,52 @@ function handleFrameMessage(event: MessageEvent) {
   }
 }
 
+function onSendToRepeater(record: HttpRecord) {
+  selectedRecordForRepeater.value = record;
+  activeView.value = 'tools';
+}
+
+const webviewContainer = ref<HTMLElement | null>(null);
+let resizeObserver: ResizeObserver | null = null;
+
+function updateWebviewBounds() {
+  if (webviewContainer.value) {
+    const rect = webviewContainer.value.getBoundingClientRect();
+    invoke('browser_resize', { 
+      x: rect.x, 
+      y: rect.y, 
+      width: rect.width, 
+      height: rect.height 
+    }).catch(console.error);
+  }
+}
+
+watch(activeView, (newView) => {
+  if (newView === 'browser') {
+    invoke('browser_show', { show: true }).catch(console.error);
+    // delay slightly to allow DOM to render container before resizing
+    setTimeout(updateWebviewBounds, 50);
+  } else {
+    invoke('browser_show', { show: false }).catch(console.error);
+  }
+});
+
 onMounted(async () => {
   window.addEventListener('message', handleFrameMessage);
+  
+  resizeObserver = new ResizeObserver(() => {
+    if (activeView.value === 'browser') {
+      updateWebviewBounds();
+    }
+  });
+
+  // Start observing once the container is available (we need a watch for the ref itself or wait for next tick)
+  setTimeout(() => {
+    if (webviewContainer.value && resizeObserver) {
+      resizeObserver.observe(webviewContainer.value);
+    }
+  }, 100);
+
   if (browserStore.activeTab) {
     await browserStore.navigate(browserStore.activeTab.url);
   }
@@ -28,16 +73,11 @@ onMounted(async () => {
 
 onUnmounted(() => {
   window.removeEventListener('message', handleFrameMessage);
+  if (resizeObserver) resizeObserver.disconnect();
 });
 
 async function createTab() {
   await browserStore.addTab(browserStore.pendingUrl);
-}
-
-function onSendToRepeater(record: HttpRecord) {
-  selectedRecordForRepeater.value = record;
-  // Automatically switch tab to 'tools' when sending to repeater for seamless UX
-  activeView.value = 'tools';
 }
 </script>
 
@@ -129,12 +169,11 @@ function onSendToRepeater(record: HttpRecord) {
         <section v-if="activeView === 'browser'" class="flex-1 flex flex-col gap-3 min-h-0">
           <AddressBar v-if="showUrlBar" />
           
-          <iframe
-            class="flex-1 w-full rounded-lg border border-slate-700"
-            :srcdoc="browserStore.activeTab?.htmlContent"
-            sandbox="allow-scripts allow-forms allow-popups"
-            referrerpolicy="no-referrer"
-          />
+          <!-- Native Webview Placeholder -->
+          <div
+            ref="webviewContainer"
+            class="flex-1 w-full rounded-lg border border-slate-700 bg-white"
+          ></div>
         </section>
 
         <!-- VIEW 2: HTTP Tools (History & Repeater 2-column layout) -->
