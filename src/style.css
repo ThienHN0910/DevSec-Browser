@@ -1,0 +1,11 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+body {
+  @apply bg-devsec-bg text-slate-100 min-h-screen;
+}
+
+#app {
+  @apply min-h-screen;
+}
