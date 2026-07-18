@@ -16,13 +16,11 @@ pub fn run() {
             commands::read_secret,
             commands::audit_ssl,
             commands::inspect_headers,
-            commands::scan_ports,
             commands::blocked_domain_check,
-            commands::cloud_metrics,
-            commands::control_service,
-            commands::analyze_nginx_logs,
-            commands::payload_library,
-            commands::payload_injection_script
+            commands::proxy_html,
+            commands::get_http_history,
+            commands::clear_http_history,
+            commands::send_repeater_request
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

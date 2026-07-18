@@ -18,11 +18,11 @@
         "width": 1400,
         "height": 900,
         "resizable": true,
-        "userAgent": "DevSec-Browser/1.0 Hardened"
+        "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36"
       }
     ],
     "security": {
-      "csp": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; connect-src 'self' https://*.supabase.co https:; frame-src https:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'",
+      "csp": "default-src * 'unsafe-inline' 'unsafe-eval' data: blob:; frame-src *; connect-src *",
       "freezePrototype": true,
       "dangerousDisableAssetCspModification": false
     }

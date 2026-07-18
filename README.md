@@ -1,110 +1,123 @@
 # DevSec-Browser
 
-DevSec-Browser is a hardened Tauri + Vue 3 desktop browser shell for DevOps/SecOps workflows. The implementation follows a DDD-style split between Rust backend domains/use-cases/infrastructure and Vue frontend APIs/stores/components/views.
+A security-focused web browser built with **Tauri v2 + Vue 3 + Rust** — combining everyday web browsing with integrated **Burp Suite–style** security testing tools.
+
+---
+
+## Features
+
+### 🌐 Web Browser
+- Multi-tab browsing with left sidebar tab manager (collapsible)
+- URL bar with auto `https://` prefix
+- Chrome-compatible User-Agent (avoids bot detection)
+- Per-request HTTP proxy via Rust backend (`proxy_html` command)
+- Navigation interception — link clicks routed through the proxy for traffic capture
+
+### 🔒 Security Auditing
+- **TLS/SSL Inspector** — certificate issuer, expiry countdown, cipher info (popover on 🛡️)
+- **Security Header Scanner** — CSP, HSTS, X-Frame-Options score (0–100)
+- Domain blocklist (doubleclick.net, Facebook Ads, etc.)
+
+### 🛠️ Burp Suite–Style Tools (HTTP History & Repeater tab)
+- **HTTP History** — auto-logs every request made through the browser proxy with full request/response headers and body
+- **Request Repeater** — replay and modify any captured request, inspect raw responses
+
+### 🔐 Secrets Vault
+- AES-256-GCM encrypted key-value store (`store_secret` / `read_secret`)
+- Master password–based encryption via SHA-256 key derivation
+
+---
+
+## Architecture
+
+```
+DevSec-Browser/
+├── src/                        # Vue 3 frontend
+│   ├── views/
+│   │   └── DashboardView.vue   # Main layout: browser + tools tabs
+│   ├── components/
+│   │   ├── AddressBar.vue      # URL bar + 🛡️ security popover
+│   │   ├── HttpHistorySidebar.vue
+│   │   └── RepeaterSidebar.vue
+│   └── stores/
+│       └── browser.ts          # Pinia store: tabs, navigate, history
+│
+└── src-tauri/                  # Tauri v2 + Rust backend
+    └── src/
+        ├── lib.rs              # App entry, invoke_handler registration
+        ├── application/
+        │   └── commands.rs     # All Tauri commands (proxy_html, audit_ssl, etc.)
+        ├── domain/
+        │   └── entities.rs     # Data structs (HttpRecord, SslCert, etc.)
+        └── infrastructure/
+            ├── network.rs      # TLS audit, security header inspection
+            ├── persistence.rs  # AppState (Mutex-guarded shared state)
+            ├── crypto.rs       # AES-GCM encrypt/decrypt
+            └── validation.rs   # Input sanitization
+```
+
+---
+
+## How Browsing Works
+
+1. User types a URL → `navigate()` in Pinia store is called
+2. Store calls `invoke("proxy_html", { url })` → Rust backend
+3. Rust fetches the page with `reqwest` (Chrome UA, invalid-cert bypass, gzip/deflate/brotli support)
+4. Rust follows all HTTP redirects, uses **final URL** as `<base href>` 
+5. Rust strips `meta-refresh` tags and injects a JS navigation-intercept script
+6. HTML string is returned and rendered via iframe `srcdoc`
+7. Every request is auto-logged to HTTP History
+8. Security checks (TLS + headers) run in the background
+
+---
 
 ## Tech Stack
-- **Desktop runtime:** Tauri 2 (Rust)
-- **Frontend:** Vue 3 + TypeScript + Pinia
-- **Styling:** Tailwind CSS
-- **Auth:** Supabase (with secure mock fallback when env vars are not configured)
 
-## Project Structure
+| Layer | Technology |
+|---|---|
+| Frontend | Vue 3, Pinia, TypeScript, TailwindCSS |
+| Desktop shell | Tauri v2 |
+| Backend | Rust |
+| HTTP client | reqwest (native-tls, gzip, deflate, brotli) |
+| TLS inspection | native-tls + x509-parser |
+| Encryption | AES-256-GCM (aes-gcm crate) |
 
-### Rust backend (`/src-tauri/src`)
-- `domain/entities.rs`
-  - `BrowserTab`, `SslCert`, `BannedDomain`, `CloudMetric`, `SecurityHeaderAudit`, `PortScanResult`, `PayloadItem`, `LogAnomalyReport`
-- `application/commands.rs`
-  - Tauri IPC commands exposed to Vue (`verify_session`, `audit_ssl`, `scan_ports`, `control_service`, etc.)
-- `infrastructure/crypto.rs`
-  - AES-256-GCM encryption/decryption for vault secrets using a master password
-- `infrastructure/network.rs`
-  - SSL/TLS handshake, security header audit, async port scan, telemetry mock, nginx log anomaly parser
-- `infrastructure/persistence.rs`
-  - In-memory encrypted vault and ad/tracker blocklist state
-- `infrastructure/validation.rs`
-  - Strict regex input validation for command safety
+---
 
-### Vue frontend (`/src`)
-- `apis/`
-  - `supabase.ts`: Supabase client bootstrap
-  - `http.ts`: minimal fetch wrapper
-- `stores/`
-  - `auth.ts`: startup session gatekeeper
-  - `browser.ts`: tab/session state, isolated tab spawn, security checks
-  - `devops.ts`: port scan, service control, telemetry, log analysis
-- `components/`
-  - `AddressBar.vue`
-  - `DevOpsSidebar.vue`
-  - `PentestSidebar.vue`
-- `views/`
-  - `LoginView.vue`
-  - `DashboardView.vue`
+## Development
 
-## Security Hardening Implemented
-- Hardened Tauri window with spoofed user-agent in `src-tauri/tauri.conf.json`
-- CSP policy and prototype freeze enabled
-- `withGlobalTauri: false`
-- Restricted capability scope in `src-tauri/capabilities/default.json`
-- AES-256-GCM encrypted local vault with master-password derived key
-- Regex whitelisting for service command inputs (`^[a-zA-Z0-9_-]{1,32}$`)
-- Supabase gatekeeper screen blocks dashboard access until session verification
-
-## Setup
-
-### 1) Install dependencies
 ```bash
+# Install dependencies
 npm install
-```
 
-### 2) Configure Supabase (optional but recommended)
-Create `.env`:
-```bash
-VITE_SUPABASE_URL=https://<your-project>.supabase.co
-VITE_SUPABASE_ANON_KEY=<your-anon-key>
-```
-If omitted, authentication runs in secure mock mode for local prototyping.
-
-### 3) Run frontend
-```bash
-npm run dev
-```
-
-### 4) Build frontend
-```bash
-npm run build
-```
-
-### 5) Run desktop app
-```bash
+# Run in dev mode (hot-reload frontend + Rust backend)
 npm run tauri dev
+
+# Build for production
+npm run tauri build
 ```
 
-> Linux requires Tauri system prerequisites (`webkit2gtk`, `rsvg2`, GTK/glib development packages).
+**Requirements:** Node.js 18+, Rust (stable), Tauri v2 CLI
 
-## Fully Operational Features
-| Module | Feature | Status |
-|---|---|---|
-| Security Hardening | Hardened Tauri config (CSP, frozen prototypes, no global Tauri, spoofed UA) | ✅ Fully operational |
-| Security Hardening | AES-256-GCM encrypted vault commands (`store_secret`, `read_secret`) | ✅ Fully operational |
-| Security Hardening | Supabase login gate + startup session verification | ✅ Fully operational |
-| Secure Web Core | Multi-tab tracking in Pinia + isolated Tauri window spawn attempts | ✅ Fully operational (with runtime fallback) |
-| Pentest | SSL/TLS handshake audit command | ✅ Fully operational |
-| Pentest | Security headers inspection + security score | ✅ Fully operational |
-| Pentest | Payload library + safe injection harness workflow | ✅ Fully operational |
-| DevOps | Async port scanner for 22/80/443/8080 via tokio | ✅ Fully operational |
-| DevOps | Cloud metric dashboard (safe mock telemetry provider) | ✅ Fully operational |
-| DevOps | Nginx/PM2 controller with strict regex validation and safe mock action | ✅ Fully operational |
-| DevOps | Nginx log parser with 404/500 anomaly spike detection | ✅ Fully operational |
+---
 
-## Optimized/Omitted Features (for native build stability)
-| Requested Feature | Optimization/Omission | Technical Justification |
-|---|---|---|
-| True OS-level cookie/session isolation across each tab webview | Implemented as isolated Tauri windows + frontend sandbox iframe model, without kernel/browser profile manipulation | Deep per-webview profile segregation and kernel-level interception are high-risk for instability and non-portable builds in constrained Tauri environments |
-| Full TLS cipher/version extraction on all platforms | Native handshake is performed; exact cipher/protocol fields are returned as platform-native opaque descriptors when backend TLS APIs do not expose full metadata | `native-tls` portability constraints differ by OS backend (OpenSSL/SChannel/Security Framework), so forcing deep extraction can break cross-platform compilation |
-| Real PM2/Nginx shell execution | Safe mock command acceptance response instead of executing shell commands | Prevents command injection and avoids requiring host process privileges during desktop runtime |
-| Real GCP API integration | Mock telemetry provider wired to dashboard | Avoids brittle cloud credential handling and external API dependencies during core architecture bring-up |
-| Arbitrary cross-origin DOM payload auto-injection | Safe local injection harness and generated script support | Direct cross-origin DOM manipulation from host runtime is intentionally constrained for security and can be blocked by browser isolation policies |
+## Tauri Commands Reference
 
-## Verification Notes
-- ✅ `npm run build` passes.
-- ⚠️ `cargo test` currently fails in this environment due missing Linux system packages required by Tauri GTK/glib bindings (`glib-2.0.pc` not found). Install Tauri Linux prerequisites before rerunning.
+| Command | Description |
+|---|---|
+| `proxy_html(url)` | Fetch URL via Rust proxy, returns sanitized HTML |
+| `audit_ssl(url)` | TLS certificate inspection |
+| `inspect_headers(url)` | Security header audit (CSP/HSTS/XFO score) |
+| `blocked_domain_check(domain)` | Check against blocklist |
+| `get_http_history()` | Return all captured HTTP records |
+| `clear_http_history()` | Clear HTTP history |
+| `send_repeater_request(...)` | Replay a custom HTTP request |
+| `store_secret(key, value, password)` | AES-encrypt and store a secret |
+| `read_secret(key, password)` | Decrypt and return a secret |
+
+---
+
+## Project Status
+
+> Active development. Core browsing + security tools functional.
+> Known limitation: JavaScript-heavy SPAs (Google, etc.) may display partial content since sub-resources load directly from external HTTPS servers, not through the Rust proxy.

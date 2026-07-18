@@ -1,6 +1,4 @@
-use crate::domain::entities::{
-    CloudMetric, LogAnomalyReport, PortScanResult, SecurityHeaderAudit, SslCert,
-};
+use crate::domain::entities::{SecurityHeaderAudit, SslCert};
 use chrono::Utc;
 use native_tls::TlsConnector;
 use reqwest::header::{CONTENT_SECURITY_POLICY, STRICT_TRANSPORT_SECURITY, X_FRAME_OPTIONS};
@@ -8,7 +6,6 @@ use std::{
     net::{TcpStream, ToSocketAddrs},
     time::Duration,
 };
-use tokio::{net::TcpStream as TokioTcpStream, time::timeout};
 use url::Url;
 use x509_parser::parse_x509_certificate;
 
@@ -61,7 +58,14 @@ pub fn audit_ssl(url: &str) -> Result<SslCert, String> {
 }
 
 pub async fn inspect_security_headers(url: &str) -> Result<SecurityHeaderAudit, String> {
-    let response = reqwest::Client::new()
+    let client = reqwest::Client::builder()
+        .user_agent("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36")
+        .danger_accept_invalid_certs(true)
+        .timeout(Duration::from_secs(10))
+        .build()
+        .map_err(|e| format!("failed to build client: {e}"))?;
+
+    let response = client
         .get(url)
         .send()
         .await
@@ -81,40 +85,4 @@ pub async fn inspect_security_headers(url: &str) -> Result<SecurityHeaderAudit, 
         x_frame_options: xfo,
         security_score: score,
     })
-}
-
-pub async fn scan_ports(host: &str, ports: &[u16]) -> Vec<PortScanResult> {
-    let mut results = Vec::with_capacity(ports.len());
-
-    for port in ports {
-        let target = format!("{host}:{port}");
-        let open = timeout(Duration::from_millis(700), TokioTcpStream::connect(&target))
-            .await
-            .map(|res| res.is_ok())
-            .unwrap_or(false);
-
-        results.push(PortScanResult { port: *port, open });
-    }
-
-    results
-}
-
-pub fn mock_cloud_metrics() -> CloudMetric {
-    CloudMetric {
-        cpu_percent: 37.4,
-        ram_percent: 64.2,
-        disk_percent: 48.8,
-        collected_at: Utc::now().to_rfc3339(),
-    }
-}
-
-pub fn parse_nginx_logs(raw_logs: &str) -> LogAnomalyReport {
-    let total_404 = raw_logs.matches(" 404 ").count();
-    let total_500 = raw_logs.matches(" 500 ").count();
-
-    LogAnomalyReport {
-        total_404,
-        total_500,
-        anomalous_spike: total_404 > 10 || total_500 > 5,
-    }
 }

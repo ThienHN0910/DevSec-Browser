@@ -3,6 +3,7 @@ export interface BrowserTab {
   title: string;
   url: string;
   isIsolated: boolean;
+  htmlContent?: string;
 }
 
 export interface SslAudit {
@@ -20,25 +21,20 @@ export interface SecurityHeaderAudit {
   security_score: number;
 }
 
-export interface PortScanResult {
-  port: number;
-  open: boolean;
+export interface HttpRecord {
+  id: string;
+  timestamp: string;
+  method: string;
+  url: string;
+  request_headers: Record<string, string>;
+  request_body: string;
+  status: number;
+  response_headers: Record<string, string>;
+  response_body: string;
 }
 
-export interface CloudMetric {
-  cpu_percent: number;
-  ram_percent: number;
-  disk_percent: number;
-  collected_at: string;
-}
-
-export interface LogAnomalyReport {
-  total_404: number;
-  total_500: number;
-  anomalous_spike: boolean;
-}
-
-export interface PayloadItem {
-  category: string;
-  payload: string;
+export interface RepeaterResponse {
+  status: number;
+  headers: Record<string, string>;
+  body: string;
 }
